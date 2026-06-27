@@ -45,12 +45,11 @@ function Particles() {
       ] as const;
     });
   }, []);
-  const geom = useMemo(() => <sphereGeometry args={[0.018, 6, 6]} />, []);
   return (
     <group ref={group}>
       {items.map((pos, i) => (
         <mesh key={i} position={pos as unknown as [number, number, number]}>
-          {geom}
+          <sphereGeometry args={[0.018, 6, 6]} />
           <meshBasicMaterial color="#f0d78c" />
         </mesh>
       ))}
