@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { animate, stagger, createTimeline } from "animejs";
 import { useReveal } from "@/components/portfolio/useReveal";
-import { useReducedMotion, prefersReducedMotion } from "@/components/portfolio/useReducedMotion";
+import { prefersReducedMotion } from "@/components/portfolio/useReducedMotion";
 
 const Scene3D = lazy(() => import("@/components/portfolio/Scene3D"));
 
