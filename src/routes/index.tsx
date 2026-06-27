@@ -532,6 +532,12 @@ function Skills() {
   useEffect(() => {
     const root = barsRef.current;
     if (!root) return;
+    if (prefersReducedMotion()) {
+      root.querySelectorAll<HTMLElement>("[data-bar]").forEach((b) => {
+        b.style.width = `${Number(b.dataset.value ?? 0)}%`;
+      });
+      return;
+    }
     const io = new IntersectionObserver(
       (entries) => {
         entries.forEach((e) => {
@@ -868,6 +874,7 @@ function Cursor() {
   const ringRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (window.matchMedia("(pointer: coarse)").matches) return;
+    if (prefersReducedMotion()) return;
     let mx = 0,
       my = 0,
       rx = 0,
