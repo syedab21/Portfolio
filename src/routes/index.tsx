@@ -1,8 +1,40 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { animate, stagger, createTimeline } from "animejs";
-import { Scene3D } from "@/components/portfolio/Scene3D";
 import { useReveal } from "@/components/portfolio/useReveal";
+import { prefersReducedMotion } from "@/components/portfolio/useReducedMotion";
+
+const Scene3D = lazy(() => import("@/components/portfolio/Scene3D"));
+
+function shouldLoad3D(): boolean {
+  if (typeof window === "undefined") return false;
+  if (prefersReducedMotion()) return false;
+  const nav = navigator as Navigator & {
+    connection?: { saveData?: boolean; effectiveType?: string };
+    deviceMemory?: number;
+  };
+  if (nav.connection?.saveData) return false;
+  if (nav.connection?.effectiveType && /2g/.test(nav.connection.effectiveType)) return false;
+  if ((nav.deviceMemory ?? 8) < 4) return false;
+  const cores = navigator.hardwareConcurrency ?? 8;
+  if (cores <= 4 && window.innerWidth < 768) return false;
+  return true;
+}
+
+function FallbackOrb() {
+  return (
+    <div className="absolute inset-0 flex items-center justify-center">
+      <div
+        className="h-[55vmin] w-[55vmin] rounded-full blur-[2px]"
+        style={{
+          background:
+            "radial-gradient(circle at 35% 30%, #ffe9a8 0%, #c9a84c 35%, #6b4f1a 70%, transparent 78%)",
+          boxShadow: "0 0 120px 10px rgba(201,168,76,0.35)",
+        }}
+      />
+    </div>
+  );
+}
 import {
   Github,
   Linkedin,
@@ -163,6 +195,12 @@ function Loader({ onDone }: { onDone: () => void }) {
   const numRef = useRef<HTMLSpanElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    if (prefersReducedMotion()) {
+      if (numRef.current) numRef.current.textContent = "100";
+      if (barRef.current) barRef.current.style.transform = "scaleX(1)";
+      const t = setTimeout(onDone, 150);
+      return () => clearTimeout(t);
+    }
     const obj = { v: 0 };
     const tl = createTimeline({
       defaults: { ease: "inOut(2)" },
@@ -277,8 +315,50 @@ function Nav() {
 function Hero() {
   const headlineRef = useRef<HTMLHeadingElement>(null);
   const subRef = useRef<HTMLDivElement>(null);
+  const sectionRef = useRef<HTMLElement>(null);
+  const [enable3D, setEnable3D] = useState(false);
+  const [paused3D, setPaused3D] = useState(false);
+
+  useEffect(() => {
+    if (!shouldLoad3D()) return;
+    const el = sectionRef.current;
+    if (!el) return;
+    let mounted = false;
+    const io = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((e) => {
+          if (e.isIntersecting && !mounted) {
+            const schedule =
+              (window as Window & { requestIdleCallback?: (cb: () => void) => number })
+                .requestIdleCallback ?? ((cb: () => void) => setTimeout(cb, 1));
+            schedule(() => setEnable3D(true));
+            mounted = true;
+          }
+          setPaused3D(!e.isIntersecting);
+        });
+      },
+      { threshold: 0.05 },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
   useEffect(() => {
     if (!headlineRef.current) return;
+    if (prefersReducedMotion()) {
+      // ensure final state without splitting
+      headlineRef.current.querySelectorAll<HTMLElement>("[data-line]").forEach((l) => {
+        l.style.opacity = "1";
+        l.style.transform = "none";
+      });
+      if (subRef.current) {
+        Array.from(subRef.current.children).forEach((c) => {
+          (c as HTMLElement).style.opacity = "1";
+          (c as HTMLElement).style.transform = "none";
+        });
+      }
+      return;
+    }
     // Split chars
     const lines = Array.from(headlineRef.current.querySelectorAll<HTMLElement>("[data-line]"));
     lines.forEach((line) => {
@@ -312,10 +392,16 @@ function Hero() {
   }, []);
 
   return (
-    <section id="top" className="relative min-h-screen overflow-hidden">
+    <section ref={sectionRef} id="top" className="relative min-h-screen overflow-hidden">
       {/* 3D Canvas */}
       <div className="pointer-events-none absolute inset-0">
-        <Scene3D />
+        {enable3D ? (
+          <Suspense fallback={<FallbackOrb />}>
+            <Scene3D paused={paused3D} />
+          </Suspense>
+        ) : (
+          <FallbackOrb />
+        )}
       </div>
       {/* Radial vignette */}
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_40%,var(--noir)_85%)]" />
@@ -446,6 +532,12 @@ function Skills() {
   useEffect(() => {
     const root = barsRef.current;
     if (!root) return;
+    if (prefersReducedMotion()) {
+      root.querySelectorAll<HTMLElement>("[data-bar]").forEach((b) => {
+        b.style.width = `${Number(b.dataset.value ?? 0)}%`;
+      });
+      return;
+    }
     const io = new IntersectionObserver(
       (entries) => {
         entries.forEach((e) => {
@@ -782,6 +874,7 @@ function Cursor() {
   const ringRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (window.matchMedia("(pointer: coarse)").matches) return;
+    if (prefersReducedMotion()) return;
     let mx = 0,
       my = 0,
       rx = 0,

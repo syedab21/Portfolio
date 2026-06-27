@@ -1,6 +1,6 @@
 import { Canvas, useFrame } from "@react-three/fiber";
-import { Float, MeshDistortMaterial, Environment } from "@react-three/drei";
-import { useRef, Suspense } from "react";
+import { Float, MeshDistortMaterial } from "@react-three/drei";
+import { useMemo, useRef, Suspense } from "react";
 import type { Mesh, Group } from "three";
 
 function GoldenOrb() {
@@ -13,10 +13,10 @@ function GoldenOrb() {
   return (
     <Float speed={1.4} rotationIntensity={0.6} floatIntensity={1.2}>
       <mesh ref={mesh} scale={1.6}>
-        <icosahedronGeometry args={[1, 4]} />
+        <icosahedronGeometry args={[1, 2]} />
         <MeshDistortMaterial
           color="#c9a84c"
-          distort={0.45}
+          distort={0.4}
           speed={1.6}
           roughness={0.15}
           metalness={0.95}
@@ -32,18 +32,24 @@ function Particles() {
     if (!group.current) return;
     group.current.rotation.y = state.clock.elapsedTime * 0.05;
   });
-  const count = 80;
-  const items = Array.from({ length: count }, (_, i) => {
-    const r = 4 + Math.random() * 3;
-    const t = (i / count) * Math.PI * 2;
-    const p = Math.acos(2 * Math.random() - 1);
-    return [r * Math.sin(p) * Math.cos(t), r * Math.sin(p) * Math.sin(t), r * Math.cos(p)] as const;
-  });
+  const items = useMemo(() => {
+    const count = 40;
+    return Array.from({ length: count }, (_, i) => {
+      const r = 4 + Math.random() * 3;
+      const t = (i / count) * Math.PI * 2;
+      const p = Math.acos(2 * Math.random() - 1);
+      return [
+        r * Math.sin(p) * Math.cos(t),
+        r * Math.sin(p) * Math.sin(t),
+        r * Math.cos(p),
+      ] as const;
+    });
+  }, []);
   return (
     <group ref={group}>
       {items.map((pos, i) => (
         <mesh key={i} position={pos as unknown as [number, number, number]}>
-          <sphereGeometry args={[0.018, 8, 8]} />
+          <sphereGeometry args={[0.018, 6, 6]} />
           <meshBasicMaterial color="#f0d78c" />
         </mesh>
       ))}
@@ -51,21 +57,25 @@ function Particles() {
   );
 }
 
-export function Scene3D() {
+export function Scene3D({ paused = false }: { paused?: boolean } = {}) {
   return (
     <Canvas
       camera={{ position: [0, 0, 5], fov: 45 }}
-      dpr={[1, 2]}
-      gl={{ antialias: true, alpha: true }}
+      dpr={[1, 1.5]}
+      gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }}
+      frameloop={paused ? "never" : "always"}
+      performance={{ min: 0.5 }}
     >
       <Suspense fallback={null}>
-        <ambientLight intensity={0.4} />
-        <directionalLight position={[5, 5, 5]} intensity={1.2} color="#f0d78c" />
-        <pointLight position={[-5, -5, -5]} intensity={0.8} color="#c9a84c" />
+        <ambientLight intensity={0.55} />
+        <directionalLight position={[5, 5, 5]} intensity={1.4} color="#f0d78c" />
+        <pointLight position={[-5, -5, -5]} intensity={0.9} color="#c9a84c" />
+        <pointLight position={[3, -3, 2]} intensity={0.5} color="#ffe9a8" />
         <GoldenOrb />
         <Particles />
-        <Environment preset="sunset" />
       </Suspense>
     </Canvas>
   );
 }
+
+export default Scene3D;
