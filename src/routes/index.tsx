@@ -183,7 +183,9 @@ function Loader({ onDone }: { onDone: () => void }) {
         if (barRef.current) barRef.current.style.transform = `scaleX(${obj.v / 100})`;
       },
     });
-    return () => tl.pause();
+    return () => {
+      tl.pause();
+    };
   }, [onDone]);
   return (
     <div
