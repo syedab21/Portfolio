@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { animate, stagger, createTimeline } from "animejs";
 import { useReveal } from "@/components/portfolio/useReveal";
+import { useActiveSection } from "@/components/portfolio/useActiveSection";
 import { prefersReducedMotion } from "@/components/portfolio/useReducedMotion";
 
 const Scene3D = lazy(() => import("@/components/portfolio/Scene3D"));
@@ -80,11 +81,31 @@ const NAV = [
 ];
 
 const SKILLS = [
-  { icon: Brain, name: "Generative AI · LLMs", level: 92, tags: ["LangChain", "RAG", "HuggingFace", "OpenAI"] },
-  { icon: Cpu, name: "Machine Learning", level: 88, tags: ["Scikit-learn", "ARIMA", "NLP", "Naive Bayes"] },
-  { icon: Code2, name: "Engineering", level: 90, tags: ["Python", "Java", "JavaScript", "React", "Django"] },
+  {
+    icon: Brain,
+    name: "Generative AI · LLMs",
+    level: 92,
+    tags: ["LangChain", "RAG", "HuggingFace", "OpenAI"],
+  },
+  {
+    icon: Cpu,
+    name: "Machine Learning",
+    level: 88,
+    tags: ["Scikit-learn", "ARIMA", "NLP", "Naive Bayes"],
+  },
+  {
+    icon: Code2,
+    name: "Engineering",
+    level: 90,
+    tags: ["Python", "Java", "JavaScript", "React", "Django"],
+  },
   { icon: Database, name: "Data & Vectors", level: 85, tags: ["Pinecone", "MySQL", "SQLite"] },
-  { icon: Bot, name: "Prompt Engineering", level: 90, tags: ["DeepLearning.AI", "Chain-of-thought", "Few-shot"] },
+  {
+    icon: Bot,
+    name: "Prompt Engineering",
+    level: 90,
+    tags: ["DeepLearning.AI", "Chain-of-thought", "Few-shot"],
+  },
   { icon: Sparkles, name: "Tooling", level: 86, tags: ["Git", "VS Code", "Jupyter", "Kaggle"] },
 ];
 
@@ -316,93 +337,72 @@ function Hero() {
   const headlineRef = useRef<HTMLHeadingElement>(null);
   const subRef = useRef<HTMLDivElement>(null);
   const sectionRef = useRef<HTMLElement>(null);
-  const [enable3D, setEnable3D] = useState(false);
-  const [paused3D, setPaused3D] = useState(false);
-
-  useEffect(() => {
-    if (!shouldLoad3D()) return;
-    const el = sectionRef.current;
-    if (!el) return;
-    let mounted = false;
-    const io = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((e) => {
-          if (e.isIntersecting && !mounted) {
-            const schedule =
-              (window as Window & { requestIdleCallback?: (cb: () => void) => number })
-                .requestIdleCallback ?? ((cb: () => void) => setTimeout(cb, 1));
-            schedule(() => setEnable3D(true));
-            mounted = true;
-          }
-          setPaused3D(!e.isIntersecting);
-        });
-      },
-      { threshold: 0.05 },
-    );
-    io.observe(el);
-    return () => io.disconnect();
-  }, []);
+  const hasAnimated = useRef(false); // guards against StrictMode's double-invoke
 
   useEffect(() => {
     if (!headlineRef.current) return;
+    if (hasAnimated.current) return; // effect already ran once (StrictMode dev double-mount)
+    hasAnimated.current = true;
+
     if (prefersReducedMotion()) {
-      // ensure final state without splitting
-      headlineRef.current.querySelectorAll<HTMLElement>("[data-line]").forEach((l) => {
-        l.style.opacity = "1";
-        l.style.transform = "none";
-      });
-      if (subRef.current) {
-        Array.from(subRef.current.children).forEach((c) => {
-          (c as HTMLElement).style.opacity = "1";
-          (c as HTMLElement).style.transform = "none";
-        });
-      }
+      // Text is already visible by default — nothing to do.
       return;
     }
-    // Split chars
-    const lines = Array.from(headlineRef.current.querySelectorAll<HTMLElement>("[data-line]"));
-    lines.forEach((line) => {
-      const text = line.textContent ?? "";
-      line.innerHTML = text
-        .split("")
-        .map((c) =>
-          c === " "
-            ? "<span class='inline-block w-[0.28em]'>&nbsp;</span>"
-            : `<span class='inline-block translate-y-[110%] opacity-0' data-c>${c}</span>`,
-        )
-        .join("");
-    });
-    const chars = headlineRef.current.querySelectorAll<HTMLElement>("[data-c]");
-    animate(chars, {
-      translateY: ["110%", "0%"],
-      opacity: [0, 1],
-      duration: 1100,
-      delay: stagger(22, { start: 200 }),
-      ease: "out(4)",
-    });
-    if (subRef.current) {
-      animate(subRef.current.children, {
-        opacity: [0, 1],
-        translateY: [20, 0],
-        duration: 900,
-        delay: stagger(120, { start: 900 }),
-        ease: "out(3)",
+
+    // Everything below is progressive enhancement only. If anything in here
+    // throws, or anime.js fails to import/run, the headline text rendered
+    // by JSX below is still visible because we never hide it up front.
+    try {
+      const lines = Array.from(headlineRef.current.querySelectorAll<HTMLElement>("[data-line]"));
+      const allChars: HTMLElement[] = [];
+
+      lines.forEach((line) => {
+        const text = line.textContent ?? "";
+        line.innerHTML = text
+          .split("")
+          .map((c) =>
+            c === " "
+              ? "<span class='inline-block w-[0.28em]'>&nbsp;</span>"
+              : `<span class="inline-block" data-c style="transform:translateY(110%);opacity:0">${c}</span>`,
+          )
+          .join("");
+        allChars.push(...Array.from(line.querySelectorAll<HTMLElement>("[data-c]")));
       });
+
+      if (allChars.length === 0) return;
+
+      animate(allChars, {
+        translateY: ["110%", "0%"],
+        opacity: [0, 1],
+        duration: 1100,
+        delay: stagger(22, { start: 200 }),
+        ease: "out(4)",
+      });
+
+      if (subRef.current) {
+        animate(subRef.current.children, {
+          opacity: [0, 1],
+          translateY: [20, 0],
+          duration: 900,
+          delay: stagger(120, { start: 900 }),
+          ease: "out(3)",
+        });
+      }
+    } catch (err) {
+      // Animation library failed for any reason — fall back to the plain,
+      // already-visible text instead of leaving it permanently hidden.
+      console.error("Hero animation failed, showing static text:", err);
+      if (headlineRef.current) {
+        headlineRef.current.querySelectorAll<HTMLElement>("[data-c]").forEach((el) => {
+          el.style.opacity = "1";
+          el.style.transform = "none";
+        });
+      }
     }
   }, []);
 
   return (
     <section ref={sectionRef} id="top" className="relative min-h-screen overflow-hidden">
-      {/* 3D Canvas */}
-      <div className="pointer-events-none absolute inset-0">
-        {enable3D ? (
-          <Suspense fallback={<FallbackOrb />}>
-            <Scene3D paused={paused3D} />
-          </Suspense>
-        ) : (
-          <FallbackOrb />
-        )}
-      </div>
       {/* Radial vignette */}
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_40%,var(--noir)_85%)]" />
 
@@ -414,8 +414,33 @@ function Hero() {
           ref={headlineRef}
           className="mt-6 font-display text-[clamp(2.8rem,9vw,8.5rem)] leading-[0.95] tracking-tight"
         >
-          <div data-line className="overflow-hidden">Syed Abdullah</div>
-          <div data-line className="overflow-hidden italic text-gradient-gold">
+          {/*
+            IMPORTANT: text is rendered plainly here, fully visible, with no
+            opacity-0 / clip-text-only-via-JS dependency. The useEffect above
+            only *optionally* re-splits it into animated spans. If that
+            effect never runs, throws, or anime.js fails silently, this text
+            is still on screen exactly as written below — it can never be
+            "blank by default" again.
+          */}
+          <div
+            data-line
+            className="overflow-hidden bg-gradient-to-b from-white/95 via-white/55 to-white/85 bg-clip-text text-transparent drop-shadow-[0_2px_10px_rgba(255,255,255,0.2)]"
+            style={{
+              WebkitTextStroke: "1px rgba(255,255,255,0.18)",
+              filter: "drop-shadow(0 10px 30px rgba(255,255,255,0.08))",
+            }}
+          >
+            Syed Abdullah
+          </div>
+
+          <div
+            data-line
+            className="overflow-hidden italic bg-gradient-to-b from-white/95 via-white/55 to-white/85 bg-clip-text text-transparent drop-shadow-[0_2px_10px_rgba(255,255,255,0.2)]"
+            style={{
+              WebkitTextStroke: "1px rgba(255,255,255,0.18)",
+              filter: "drop-shadow(0 10px 30px rgba(255,255,255,0.08))",
+            }}
+          >
             Bashshar.
           </div>
         </h1>
@@ -424,9 +449,8 @@ function Hero() {
           className="mt-10 grid max-w-3xl gap-6 sm:grid-cols-[1fr_auto] sm:items-end"
         >
           <p className="max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg">
-            AI &amp; ML engineer building LLM systems, RAG pipelines and
-            generative interfaces. I turn unstructured data into useful,
-            grounded software.
+            AI &amp; ML engineer building LLM systems, RAG pipelines and generative interfaces. I
+            turn unstructured data into useful, grounded software.
           </p>
           <div className="flex items-center gap-3">
             <a
@@ -482,7 +506,12 @@ function SectionLabel({ index, label }: { index: string; label: string }) {
 function About() {
   const ref = useReveal<HTMLDivElement>();
   return (
-    <section id="about" ref={ref} className="relative mx-auto max-w-7xl px-6 py-32">
+    <section
+      id="about"
+      data-planet="mercury"
+      ref={ref}
+      className="relative mx-auto max-w-7xl px-6 py-32"
+    >
       <SectionLabel index="01" label="About" />
       <div className="grid gap-16 lg:grid-cols-[1.4fr_1fr]">
         <div data-reveal>
@@ -491,14 +520,13 @@ function About() {
             <span className="italic text-gradient-gold">shipping intelligent systems.</span>
           </h2>
           <p data-reveal className="mt-8 max-w-2xl text-lg leading-relaxed text-muted-foreground">
-            I specialise in AI and ML with a strong foundation in programming,
-            data analysis, and real-world machine-learning applications. My work
-            spans generative AI, LLM-based chatbots, retrieval-augmented
-            generation and the web interfaces that bring them to life.
+            I specialise in AI and ML with a strong foundation in programming, data analysis, and
+            real-world machine-learning applications. My work spans generative AI, LLM-based
+            chatbots, retrieval-augmented generation and the web interfaces that bring them to life.
           </p>
           <p data-reveal className="mt-4 max-w-2xl text-lg leading-relaxed text-muted-foreground">
-            Currently building reliable React + Java systems at Ameen's Synergy
-            while continuing to push on LLM tooling and prompt engineering.
+            Currently building reliable React + Java systems at Ameen's Synergy while continuing to
+            push on LLM tooling and prompt engineering.
           </p>
         </div>
         <aside className="space-y-3">
@@ -561,7 +589,12 @@ function Skills() {
     return () => io.disconnect();
   }, []);
   return (
-    <section id="skills" ref={ref} className="relative mx-auto max-w-7xl px-6 py-32">
+    <section
+      id="skills"
+      data-planet="venus"
+      ref={ref}
+      className="relative mx-auto max-w-7xl px-6 py-32"
+    >
       <SectionLabel index="02" label="Skills" />
       <div className="grid gap-12 lg:grid-cols-[1fr_1.2fr]">
         <div data-reveal>
@@ -569,8 +602,8 @@ function Skills() {
             Tools, models &amp; <span className="italic text-gradient-gold">craft.</span>
           </h2>
           <p className="mt-6 max-w-md text-muted-foreground">
-            A working stack built around Python, modern ML frameworks, and the
-            web — used to ship things, not just prototype them.
+            A working stack built around Python, modern ML frameworks, and the web — used to ship
+            things, not just prototype them.
           </p>
         </div>
         <div ref={barsRef} className="space-y-7">
@@ -681,7 +714,12 @@ function ProjectCard({ p, i }: { p: Project; i: number }) {
 function Work() {
   const ref = useReveal<HTMLDivElement>();
   return (
-    <section id="work" ref={ref} className="relative mx-auto max-w-7xl px-6 py-32">
+    <section
+      id="work"
+      data-planet="earth"
+      ref={ref}
+      className="relative mx-auto max-w-7xl px-6 py-32"
+    >
       <SectionLabel index="03" label="Selected Work" />
       <div className="mb-12 flex items-end justify-between gap-4" data-reveal>
         <h2 className="font-display text-[clamp(2rem,5vw,4rem)] leading-[1.05]">
@@ -708,7 +746,12 @@ function Work() {
 function Experience() {
   const ref = useReveal<HTMLDivElement>();
   return (
-    <section id="experience" ref={ref} className="relative mx-auto max-w-7xl px-6 py-32">
+    <section
+      id="experience"
+      data-planet="mars"
+      ref={ref}
+      className="relative mx-auto max-w-7xl px-6 py-32"
+    >
       <SectionLabel index="04" label="Experience" />
       <div className="grid gap-12 lg:grid-cols-[1fr_2fr]">
         <h2 data-reveal className="font-display text-[clamp(2rem,5vw,4rem)] leading-[1.05]">
@@ -748,7 +791,12 @@ function Experience() {
 function EducationCerts() {
   const ref = useReveal<HTMLDivElement>();
   return (
-    <section id="education" ref={ref} className="relative mx-auto max-w-7xl px-6 py-32">
+    <section
+      id="education"
+      data-planet="jupiter"
+      ref={ref}
+      className="relative mx-auto max-w-7xl px-6 py-32"
+    >
       <SectionLabel index="05" label="Education & Certifications" />
       <div className="grid gap-10 lg:grid-cols-2">
         <div data-reveal className="rounded-3xl border border-border glass p-8">
@@ -794,9 +842,17 @@ function EducationCerts() {
 function Contact() {
   const ref = useReveal<HTMLDivElement>();
   return (
-    <section id="contact" ref={ref} className="relative mx-auto max-w-7xl px-6 py-32">
+    <section
+      id="contact"
+      data-planet="saturn"
+      ref={ref}
+      className="relative mx-auto max-w-7xl px-6 py-32"
+    >
       <SectionLabel index="06" label="Contact" />
-      <div data-reveal className="relative overflow-hidden rounded-[2rem] border border-gold/30 glass p-10 md:p-16">
+      <div
+        data-reveal
+        className="relative overflow-hidden rounded-[2rem] border border-gold/30 glass p-10 md:p-16"
+      >
         <div className="pointer-events-none absolute -right-40 -top-40 h-96 w-96 rounded-full bg-gold/15 blur-3xl" />
         <div className="pointer-events-none absolute -left-40 -bottom-40 h-96 w-96 rounded-full bg-gold/10 blur-3xl" />
         <p className="font-mono text-xs uppercase tracking-[0.4em] text-gold">Let's build</p>
@@ -806,8 +862,8 @@ function Contact() {
           <span className="italic text-gradient-gold">making real?</span>
         </h2>
         <p className="mt-6 max-w-xl text-muted-foreground">
-          I'm open to AI/ML engineering roles, freelance LLM work, and
-          collaborations on generative-AI products.
+          I'm open to AI/ML engineering roles, freelance LLM work, and collaborations on
+          generative-AI products.
         </p>
         <div className="mt-10 flex flex-wrap items-center gap-3">
           <a
@@ -916,14 +972,41 @@ function Cursor() {
   );
 }
 
+function SolarBackground() {
+  const [enable3D, setEnable3D] = useState(false);
+  const activePlanet = useActiveSection();
+
+  useEffect(() => {
+    if (!shouldLoad3D()) return;
+    const schedule =
+      (window as Window & { requestIdleCallback?: (cb: () => void) => number })
+        .requestIdleCallback ?? ((cb: () => void) => setTimeout(cb, 1));
+    schedule(() => setEnable3D(true));
+  }, []);
+
+  return (
+    <div className="pointer-events-none fixed inset-0 z-0">
+      {enable3D ? (
+        <Suspense fallback={<FallbackOrb />}>
+          <Scene3D activePlanet={activePlanet} />
+        </Suspense>
+      ) : (
+        <FallbackOrb />
+      )}
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_40%,var(--noir)_85%)]" />
+    </div>
+  );
+}
+
 function Portfolio() {
   const [loading, setLoading] = useState(true);
   return (
     <div className="relative min-h-screen text-foreground grain">
       {loading && <Loader onDone={() => setLoading(false)} />}
+      <SolarBackground />
       <Cursor />
       <Nav />
-      <main>
+      <main className="relative z-10">
         <Hero />
         <About />
         <Skills />
