@@ -8,10 +8,7 @@ export function Cursor() {
   useEffect(() => {
     if (window.matchMedia("(pointer: coarse)").matches) return;
     if (prefersReducedMotion()) return;
-    let mx = 0,
-      my = 0,
-      rx = 0,
-      ry = 0;
+    let mx = 0, my = 0, rx = 0, ry = 0;
     const move = (e: MouseEvent) => {
       mx = e.clientX;
       my = e.clientY;
@@ -40,11 +37,11 @@ export function Cursor() {
     <>
       <div
         ref={ringRef}
-        className="pointer-events-none fixed left-0 top-0 z-[90] h-8 w-8 rounded-full border border-gold/60 mix-blend-difference"
+        className="pointer-events-none fixed left-0 top-0 z-[90] h-8 w-8 rounded-full border border-gold/60 mix-blend-difference hidden [@media(pointer:fine)]:block"
       />
       <div
         ref={dotRef}
-        className="pointer-events-none fixed left-0 top-0 z-[90] h-1.5 w-1.5 rounded-full bg-gold"
+        className="pointer-events-none fixed left-0 top-0 z-[90] h-1.5 w-1.5 rounded-full bg-gold hidden [@media(pointer:fine)]:block"
       />
     </>
   );
